@@ -96,6 +96,10 @@ class PendingDispatchRow:
     constraints_json: str | None
     task_image: str
     timeout_ms: int | None
+    # Coscheduling + priority drive Kueue gang admission on the direct path.
+    has_coscheduling: bool
+    coscheduling_group_by: str  # "" when not coscheduled
+    priority_band: int  # job_pb2.PriorityBand
 
 
 @dataclass(frozen=True, slots=True)
