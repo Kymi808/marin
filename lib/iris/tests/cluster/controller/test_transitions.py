@@ -2493,6 +2493,35 @@ def test_failed_from_running_does_not_bump_health_tracker(state):
     assert state._health.snapshot().get(worker_id, (0, 0))[1] == 0
 
 
+def test_building_transition_stamps_attempt_started_at_ms(state):
+    """Issue #6077: BUILDING must stamp the attempt's started_at_ms.
+
+    The controller's execution-timeout scan keys on
+    ``task_attempts.started_at_ms`` and lists BUILDING among the executing
+    states. Without a stamp on the BUILDING transition the scan silently
+    excludes wedged builds (hung ``uv sync``, stuck image pull) and the
+    worker holds its chips forever. A later RUNNING transition must
+    preserve the BUILDING stamp (COALESCE), so the deadline reflects
+    when execution began, not when user code started.
+    """
+    worker_id = register_worker(state, "w1", "host:8080", make_worker_metadata())
+    tasks = submit_job(state, "j1", make_job_request("job1"))
+    task = tasks[0]
+
+    with state._db.transaction() as cur:
+        state.queue_assignments(cur, [Assignment(task_id=task.task_id, worker_id=worker_id)])
+    attempt_id = _query_task(state, task.task_id).current_attempt_id
+    transition_task(state, task.task_id, job_pb2.TASK_STATE_BUILDING)
+
+    building_started = _query_attempt(state, task.task_id, attempt_id).started_at_ms
+    assert building_started is not None
+
+    # Subsequent RUNNING transition must not overwrite the BUILDING stamp.
+    transition_task(state, task.task_id, job_pb2.TASK_STATE_RUNNING)
+    running_started = _query_attempt(state, task.task_id, attempt_id).started_at_ms
+    assert running_started == building_started
+
+
 def test_fail_workers_by_ids_cascades_tasks(state):
     """fail_workers_by_ids fails sibling workers and cascades their tasks."""
 

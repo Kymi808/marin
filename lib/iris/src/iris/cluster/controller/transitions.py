@@ -1819,6 +1819,13 @@ class ControllerTransitions:
                 started_ms = now_ms
                 task_state = job_pb2.TASK_STATE_RUNNING
             elif update.new_state == job_pb2.TASK_STATE_BUILDING:
+                # Stamp ``started_at_ms`` on the BUILDING transition so the
+                # execution-timeout scan (which lists BUILDING among its
+                # executing states and gates on ``started_at_ms IS NOT NULL``)
+                # can finalize wedged builds. Downstream COALESCE writes
+                # preserve this stamp on a later RUNNING transition. See
+                # issue #6077.
+                started_ms = now_ms
                 task_state = job_pb2.TASK_STATE_BUILDING
             elif update.new_state in (
                 job_pb2.TASK_STATE_FAILED,
@@ -3120,6 +3127,11 @@ class ControllerTransitions:
                 started_ms = now_ms
                 task_state = job_pb2.TASK_STATE_RUNNING
             elif update.new_state == job_pb2.TASK_STATE_BUILDING:
+                # See heartbeat-path BUILDING branch above (issue #6077): the
+                # execution-timeout scan needs ``started_at_ms`` populated to
+                # finalize wedged BUILDING attempts; COALESCE in the writes
+                # preserves the stamp across a later RUNNING transition.
+                started_ms = now_ms
                 task_state = job_pb2.TASK_STATE_BUILDING
             elif update.new_state in (
                 job_pb2.TASK_STATE_FAILED,
